@@ -10,6 +10,8 @@ import com.example.dl2dsl2sqlfortj.dsl.validator.SchemaValidator;
 import com.example.dl2dsl2sqlfortj.dsl.validator.ValidationResult;
 import com.example.dl2dsl2sqlfortj.llm.client.LlmClient;
 import com.example.dl2dsl2sqlfortj.llm.context.SchemaContextBuilder;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import org.apache.calcite.rel.RelNode;
 import org.apache.calcite.schema.SchemaPlus;
 import org.slf4j.Logger;
@@ -31,6 +33,7 @@ public class QueryOrchestrator {
     private final Dsl2RelConverter dsl2RelConverter;
     private final SqlDialectAdapter sqlDialectAdapter;
     private final JdbcTemplate jdbcTemplate;
+    private final ObjectMapper objectMapper;
 
     private static final String SYSTEM_PROMPT = """
         你是金融数据查询DSL生成器。根据用户自然语言输出JSON DSL。
@@ -43,6 +46,8 @@ public class QueryOrchestrator {
         6. 输出严格按JSON格式，不做任何解释
         """;
 
+    private static final String SEP = "=".repeat(60);
+
     public QueryOrchestrator(LlmClient llmClient, SchemaContextBuilder schemaContextBuilder,
                               SchemaValidator schemaValidator, CalciteSchemaBuilder calciteSchemaBuilder,
                               Dsl2RelConverter dsl2RelConverter, SqlDialectAdapter sqlDialectAdapter,
@@ -54,6 +59,7 @@ public class QueryOrchestrator {
         this.dsl2RelConverter = dsl2RelConverter;
         this.sqlDialectAdapter = sqlDialectAdapter;
         this.jdbcTemplate = jdbcTemplate;
+        this.objectMapper = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
     }
 
     public QueryResponse execute(String userQuery, String domain, String databaseType) {
@@ -64,14 +70,18 @@ public class QueryOrchestrator {
 
             // Step 2: LLM 生成 JSON DSL
             QueryDsl dsl = llmClient.generateDsl(SYSTEM_PROMPT, schemaContext, userQuery);
-            log.info("Generated DSL: select={}, from={}", dsl.getQuery().getSelect(), dsl.getQuery().getFrom());
+            String dslJson = objectMapper.writeValueAsString(dsl);
+            log.info("\n{}", formatSection("LLM 输出的 JSON DSL", dslJson));
 
             // Step 3: 四层校验
             ValidationResult vr = schemaValidator.validate(dsl);
             if (!vr.isSuccess()) {
                 var e = vr.getErrors().get(0);
+                log.warn("\n{}", formatSection("校验失败 [" + e.getLayer() + "]",
+                        "Code: " + e.getCode() + "\nMessage: " + e.getMessage()));
                 return QueryResponse.error(e.getLayer(), e.getCode(), e.getMessage(), e.getSuggestion());
             }
+            log.info("校验通过 (4层全部OK)\n");
 
             // Step 4: DSL → RelNode
             SchemaPlus schema = calciteSchemaBuilder.getRootSchema();
@@ -80,17 +90,18 @@ public class QueryOrchestrator {
             // Step 5: RelNode → SQL
             DatabaseType dbType = parseDbType(databaseType);
             String sql = sqlDialectAdapter.toSql(relNode, dbType);
-            log.info("Generated SQL: {}", sql);
+            log.info("\n{}", formatSection("生成的 SQL (" + dbType + ")", sql));
 
             // Step 6: 执行 SQL
             List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql);
             List<String> columns = rows.isEmpty() ? List.of() : new ArrayList<>(rows.get(0).keySet());
 
             long elapsed = System.currentTimeMillis() - startTime;
-            return QueryResponse.success(columns, rows, sql, elapsed);
+            log.info("\n{}", formatSection("查询结果", rows.size() + " 行 | " + elapsed + "ms"));
+            return QueryResponse.success(rows, columns, sql, elapsed, dslJson);
 
         } catch (Exception e) {
-            log.error("Query execution failed", e);
+            log.error("\n{}", formatSection("执行失败", e.getMessage()), e);
             return QueryResponse.error("INTERNAL", "EXECUTION_ERROR", e.getMessage(), "请检查查询或联系管理员");
         }
     }
@@ -98,5 +109,9 @@ public class QueryOrchestrator {
     private DatabaseType parseDbType(String databaseType) {
         if ("ORACLE".equalsIgnoreCase(databaseType)) return DatabaseType.ORACLE;
         return DatabaseType.MYSQL;
+    }
+
+    private String formatSection(String title, String body) {
+        return "\n" + SEP + "\n  " + title + "\n" + SEP + "\n" + body + "\n" + SEP;
     }
 }

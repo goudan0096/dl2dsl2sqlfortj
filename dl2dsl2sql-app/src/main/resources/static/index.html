@@ -116,10 +116,14 @@
     <div id="resultBox" class="result-box">
       <div class="card">
         <div class="flex-between" style="margin-bottom:12px">
-          <div class="card-title" style="margin:0">生成的 SQL</div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <div class="tab active" onclick="switchResultTab('sql',this)">SQL</div>
+            <div class="tab" onclick="switchResultTab('dsl',this)">JSON DSL</div>
+          </div>
           <span id="execTime" class="meta"></span>
         </div>
-        <pre id="sqlBlock" class="sql-block"></pre>
+        <pre id="sqlBlock" class="sql-block" style="max-height:300px;overflow-y:auto"></pre>
+        <pre id="dslBlock" class="sql-block" style="display:none;max-height:300px;overflow-y:auto"></pre>
       </div>
       <div class="card">
         <div class="card-title">查询结果 <span id="rowCount" class="meta"></span></div>
@@ -272,10 +276,27 @@ function showResult(data) {
     '<span class="kw">$1</span>');
   sql = sql.replace(/`([^`]+)`/g, '<span class="fn">`$1`</span>');
   $('sqlBlock').innerHTML = sql;
+
+  // JSON DSL (美化显示)
+  let dslHtml = '';
+  if (data.meta.dslJson) {
+    try {
+      const dslObj = JSON.parse(data.meta.dslJson);
+      dslHtml = JSON.stringify(dslObj, null, 2)
+        .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+        .replace(/"([^"]+)":/g, '<span style="color:#d2a8ff">"$1"</span>:')
+        .replace(/: "([^"]+)"/g, ': <span style="color:#a5d6ff">"$1"</span>')
+        .replace(/: (\d+)/g, ': <span style="color:#79c0ff">$1</span>')
+        .replace(/: (true|false)/g, ': <span style="color:#ff7b72">$1</span>');
+    } catch(e) { dslHtml = data.meta.dslJson; }
+  } else {
+    dslHtml = '<span style="color:var(--muted)">(LLM 未返回 DSL JSON)</span>';
+  }
+  $('dslBlock').innerHTML = dslHtml;
   $('execTime').textContent = `⏱ ${data.meta.executionMs}ms`;
 
   // 数据表
-  if(data.data.columns.length) {
+  if(data.data.columns && data.data.columns.length) {
     $('dataTable').innerHTML = `
       <thead><tr>${data.data.columns.map(c=>`<th>${c}</th>`).join('')}</tr></thead>
       <tbody>${data.data.rows.map(r=>
@@ -286,6 +307,13 @@ function showResult(data) {
     $('dataTable').innerHTML = '<tr><td style="color:var(--muted)">无数据</td></tr>';
     $('rowCount').textContent = '(0 行)';
   }
+}
+
+function switchResultTab(name, el) {
+  document.querySelectorAll('#resultBox .tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  $('sqlBlock').style.display = name==='sql'?'block':'none';
+  $('dslBlock').style.display = name==='dsl'?'block':'none';
 }
 
 function showError(error) {

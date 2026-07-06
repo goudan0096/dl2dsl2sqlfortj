@@ -1,16 +1,18 @@
 package com.example.dl2dsl2sqlfortj.api.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import java.util.Map;
 
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class QueryResponse {
     private boolean success;
     private QueryData data;
     private QueryMeta meta;
     private ErrorDetail error;
 
-    public static QueryResponse success(List<String> columns, List<Map<String, Object>> rows,
-                                         String generatedSql, long executionMs) {
+    public static QueryResponse success(List<Map<String, Object>> rows, List<String> columns,
+                                         String generatedSql, long executionMs, String dslJson) {
         QueryResponse r = new QueryResponse();
         r.success = true;
         r.data = new QueryData();
@@ -20,6 +22,7 @@ public class QueryResponse {
         r.meta = new QueryMeta();
         r.meta.generatedSql = generatedSql;
         r.meta.executionMs = executionMs;
+        r.meta.dslJson = dslJson;
         return r;
     }
 
@@ -56,8 +59,11 @@ public class QueryResponse {
     }
 
     public static class QueryMeta {
+        private String dslJson;
         private String generatedSql;
         private long executionMs;
+        public String getDslJson() { return dslJson; }
+        public void setDslJson(String dslJson) { this.dslJson = dslJson; }
         public String getGeneratedSql() { return generatedSql; }
         public void setGeneratedSql(String generatedSql) { this.generatedSql = generatedSql; }
         public long getExecutionMs() { return executionMs; }

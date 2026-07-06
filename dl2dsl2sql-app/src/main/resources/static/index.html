@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DL2DSL2SQL 验证控制台</title>
+<style>
+  :root { --bg: #f5f6fa; --card: #fff; --border: #e2e6ef; --text: #2c3e50;
+    --muted: #8898aa; --primary: #4f6ef7; --danger: #e74c3c; --success: #27ae60;
+    --radius: 8px; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font:14px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    background:var(--bg); color:var(--text); min-height:100vh; }
+  .header { background:linear-gradient(135deg,#1a1a2e,#16213e); color:#fff;
+    padding:20px 32px; display:flex; align-items:center; justify-content:space-between; }
+  .header h1 { font-size:20px; font-weight:600; }
+  .header .badge { font-size:12px; background:rgba(255,255,255,.15); padding:4px 12px;
+    border-radius:12px; }
+  .container { max-width:1400px; margin:0 auto; padding:24px; display:grid;
+    grid-template-columns:1fr 380px; gap:20px; }
+  @media(max-width:1100px){ .container{grid-template-columns:1fr;} }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius);
+    padding:20px; margin-bottom:16px; }
+  .card-title { font-size:15px; font-weight:600; margin-bottom:12px; }
+  .form-row { display:flex; gap:10px; margin-bottom:12px; flex-wrap:wrap; }
+  .form-row > * { flex:1; min-width:120px; }
+  textarea,input,select,button { font:inherit; border:1px solid var(--border);
+    border-radius:var(--radius); padding:10px 14px; outline:none; width:100%; }
+  textarea:focus,input:focus,select:focus { border-color:var(--primary); }
+  textarea { resize:vertical; min-height:70px; }
+  .btn { cursor:pointer; font-weight:600; border:none; padding:10px 24px;
+    border-radius:var(--radius); transition:all .2s; white-space:nowrap; }
+  .btn-primary { background:var(--primary); color:#fff; }
+  .btn-primary:hover { opacity:.9; }
+  .btn-sm { padding:6px 14px; font-size:12px; }
+  .presets { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .preset { cursor:pointer; font-size:12px; background:#eef1ff; color:var(--primary);
+    padding:6px 12px; border-radius:14px; border:none; transition:.2s; }
+  .preset:hover { background:#dde3fe; }
+  .result-box { display:none; }
+  .result-box.show { display:block; }
+  .sql-block { background:#1e1e2e; color:#c9d1d9; padding:14px; border-radius:var(--radius);
+    font:13px/1.5 'SF Mono',Monaco,monospace; overflow-x:auto; margin-bottom:12px; }
+  .sql-block .kw { color:#ff7b72; }
+  .sql-block .fn { color:#d2a8ff; }
+  table.data { width:100%; border-collapse:collapse; font-size:13px; }
+  table.data th { background:#f8f9fc; text-align:left; padding:10px 14px;
+    border-bottom:2px solid var(--border); font-weight:600; }
+  table.data td { padding:10px 14px; border-bottom:1px solid var(--border); }
+  .meta { font-size:12px; color:var(--muted); margin-top:8px; }
+  .error-box { background:#fef0ef; border:1px solid #f5c6cb; color:var(--danger);
+    padding:14px; border-radius:var(--radius); display:none; margin-bottom:12px; }
+  .error-box.show { display:block; }
+  .error-layer { display:inline-block; background:var(--danger); color:#fff; font-size:11px;
+    padding:2px 8px; border-radius:4px; margin-right:8px; }
+  .tabs { display:flex; gap:0; margin-bottom:12px; }
+  .tab { padding:8px 16px; cursor:pointer; border:1px solid var(--border);
+    background:#fafbfc; font-size:13px; }
+  .tab:first-child { border-radius:var(--radius) 0 0 var(--radius); }
+  .tab:last-child { border-radius:0 var(--radius) var(--radius) 0; }
+  .tab.active { background:var(--primary); color:#fff; border-color:var(--primary); }
+  .tab-content { display:none; }
+  .tab-content.active { display:block; }
+  .table-list { max-height:400px; overflow-y:auto; }
+  .table-item { padding:10px; border-bottom:1px solid var(--border); cursor:pointer; }
+  .table-item:hover { background:#f8f9fc; }
+  .table-item .name { font-weight:600; }
+  .table-item .desc { font-size:12px; color:var(--muted); }
+  .table-item .aliases { font-size:12px; color:var(--primary); }
+  .col-list { font-size:12px; padding-left:20px; }
+  .col-list li { margin:2px 0; }
+  .col-list .physical { color:var(--muted); font-size:11px; }
+  .loading { opacity:.6; pointer-events:none; }
+  .flex-between { display:flex; justify-content:space-between; align-items:center; }
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="flex-between" style="gap:12px">
+    <h1>DL2DSL2SQL</h1>
+    <span class="badge">Mock LLM</span>
+  </div>
+  <div style="font-size:12px;opacity:.7">自然语言 → JSON DSL → SQL</div>
+</div>
+
+<div class="container">
+  <!-- 左侧：查询面板 -->
+  <div>
+    <!-- 快捷示例 -->
+    <div class="card">
+      <div class="card-title">快捷示例</div>
+      <div class="presets">
+        <button class="preset" onclick="setPreset('按用户统计备忘录数量并按数量倒序')">📊 按用户统计备忘录</button>
+        <button class="preset" onclick="setPreset('查询所有备忘录')">🛡️ 测试安全拦截</button>
+        <button class="preset" onclick="setPreset('按用户分组统计', 'core', 'ORACLE')">🔧 Oracle 方言</button>
+      </div>
+    </div>
+
+    <!-- 查询输入 -->
+    <div class="card">
+      <div class="card-title">自然语言查询</div>
+      <div class="form-row">
+        <textarea id="query" placeholder="输入自然语言查询，例如：按用户统计备忘录数量并按数量倒序排列"></textarea>
+      </div>
+      <div class="form-row">
+        <select id="domain"><option value="core">域: core</option></select>
+        <select id="dbType"><option value="MYSQL">MySQL</option><option value="ORACLE">Oracle</option></select>
+        <button class="btn btn-primary" onclick="executeQuery()">🔍 执行查询</button>
+      </div>
+    </div>
+
+    <!-- 错误显示 -->
+    <div id="errorBox" class="error-box"></div>
+
+    <!-- 结果区域 -->
+    <div id="resultBox" class="result-box">
+      <div class="card">
+        <div class="flex-between" style="margin-bottom:12px">
+          <div class="card-title" style="margin:0">生成的 SQL</div>
+          <span id="execTime" class="meta"></span>
+        </div>
+        <pre id="sqlBlock" class="sql-block"></pre>
+      </div>
+      <div class="card">
+        <div class="card-title">查询结果 <span id="rowCount" class="meta"></span></div>
+        <div style="overflow-x:auto">
+          <table id="dataTable" class="data"></table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右侧：元数据面板 -->
+  <div>
+    <div class="card">
+      <div class="card-title">📋 数据库元数据</div>
+      <div class="tabs">
+        <div class="tab active" onclick="switchTab('tables', this)">表列表</div>
+        <div class="tab" onclick="switchTab('domains', this)">域信息</div>
+      </div>
+
+      <div id="tab-tables" class="tab-content active">
+        <div class="table-list" id="tableList">加载中...</div>
+      </div>
+      <div id="tab-domains" class="tab-content">
+        <div id="domainList">加载中...</div>
+      </div>
+    </div>
+
+    <div class="card" id="tableDetail" style="display:none">
+      <div class="flex-between" style="margin-bottom:12px">
+        <div class="card-title" id="detailTableName" style="margin:0"></div>
+        <button class="btn btn-sm" onclick="document.getElementById('tableDetail').style.display='none'" style="width:auto">✕</button>
+      </div>
+      <div id="detailContent"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const BASE = '';
+
+function $(id) { return document.getElementById(id); }
+
+// ==================== 元数据加载 ====================
+async function loadMetadata() {
+  try {
+    const [tables, domains] = await Promise.all([
+      fetch(BASE+'/api/metadata/tables').then(r=>r.json()),
+      fetch(BASE+'/api/metadata/domains').then(r=>r.json())
+    ]);
+    renderTables(tables);
+    renderDomains(domains);
+    // 填充域下拉
+    const sel = $('domain');
+    sel.innerHTML = domains.map(d=>`<option value="${d.name}">域: ${d.name} - ${d.description}</option>`).join('');
+  } catch(e) {
+    $('tableList').textContent = '加载失败: '+e.message;
+  }
+}
+
+function renderTables(tables) {
+  if(!tables.length){ $('tableList').innerHTML='<div style="padding:10px;color:var(--muted)">无数据</div>'; return; }
+  $('tableList').innerHTML = tables.map(t=>`
+    <div class="table-item" onclick="showTableDetail('${t.semanticName}')">
+      <div class="name">📄 ${t.semanticName}</div>
+      <div class="desc">${t.description||''}</div>
+      <div class="aliases">${(t.businessAliases||[]).map(a=>'#'+a).join(' ')}</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:4px">
+        字段: ${t.columnNames.join(', ')}
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderDomains(domains) {
+  if(!domains.length){ $('domainList').textContent='无数据'; return; }
+  $('domainList').innerHTML = domains.map(d=>`
+    <div style="padding:8px 0;border-bottom:1px solid var(--border)">
+      <strong>${d.name}</strong>
+      <div style="font-size:12px;color:var(--muted)">${d.description||''}</div>
+    </div>
+  `).join('');
+}
+
+async function showTableDetail(name) {
+  try {
+    const td = await fetch(BASE+'/api/metadata/tables/'+name).then(r=>r.json());
+    $('detailTableName').textContent = '📄 '+td.semanticName + (td.physicalTable!==td.semanticName?` → ${td.physicalTable}`:'');
+    $('detailContent').innerHTML = `
+      <div style="font-size:13px;color:var(--muted);margin-bottom:8px">${td.description||''}</div>
+      <div style="font-size:12px;margin-bottom:12px">物理表: <code>${td.physicalTable}</code></div>
+      <table class="data"><thead><tr><th>语义名</th><th>物理名</th><th>类型</th><th>说明</th></tr></thead>
+      <tbody>${td.columns.map(c=>`
+        <tr>
+          <td><strong>${c.semanticName}</strong>${c.primaryKey?' 🔑':''}</td>
+          <td style="color:var(--muted)">${c.physicalName}</td>
+          <td style="font-size:12px">${c.type}</td>
+          <td style="font-size:12px">${c.description||''}${(c.enumValues||[]).length?' ['+c.enumValues.join(',')+']':''}</td>
+        </tr>
+      `).join('')}</tbody></table>
+      ${td.security?`
+        <div style="margin-top:12px;font-size:12px">
+          ${td.security.forbidWrite?'<span style="color:var(--danger)">🔒 禁止写入</span> ':''}
+          ${(td.security.sensitiveColumns||[]).length?'敏感列: '+td.security.sensitiveColumns.join(', '):''}
+        </div>`:''}
+    `;
+    $('tableDetail').style.display='block';
+    $('tableDetail').scrollIntoView({behavior:'smooth'});
+  } catch(e) { alert('加载失败: '+e.message); }
+}
+
+// ==================== 查询执行 ====================
+function setPreset(query, domain, dbType) {
+  $('query').value = query;
+  if(domain) $('domain').value = domain;
+  if(dbType) $('dbType').value = dbType;
+}
+
+async function executeQuery() {
+  const query = $('query').value.trim();
+  if(!query) { alert('请输入查询'); return; }
+
+  $('errorBox').classList.remove('show');
+  $('resultBox').classList.remove('show');
+  document.querySelector('.btn-primary').classList.add('loading');
+
+  try {
+    const body = JSON.stringify({
+      query: query,
+      domain: $('domain').value,
+      databaseType: $('dbType').value
+    });
+    const resp = await fetch(BASE+'/api/query', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body
+    });
+    const data = await resp.json();
+    if(data.success) showResult(data);
+    else showError(data.error);
+  } catch(e) {
+    showError({layer:'NETWORK', code:'FETCH_ERROR', message:e.message, suggestion:'检查服务是否启动'});
+  } finally {
+    document.querySelector('.btn-primary').classList.remove('loading');
+  }
+}
+
+function showResult(data) {
+  $('resultBox').classList.add('show');
+  // SQL 高亮
+  let sql = data.meta.generatedSql;
+  sql = sql.replace(/\b(SELECT|FROM|WHERE|GROUP\s+BY|ORDER\s+BY|LIMIT|LEFT\s+JOIN|ON|AS|FETCH\s+NEXT|ROWS\s+ONLY|COUNT|SUM|AVG|MAX|MIN)\b/gi,
+    '<span class="kw">$1</span>');
+  sql = sql.replace(/`([^`]+)`/g, '<span class="fn">`$1`</span>');
+  $('sqlBlock').innerHTML = sql;
+  $('execTime').textContent = `⏱ ${data.meta.executionMs}ms`;
+
+  // 数据表
+  if(data.data.columns.length) {
+    $('dataTable').innerHTML = `
+      <thead><tr>${data.data.columns.map(c=>`<th>${c}</th>`).join('')}</tr></thead>
+      <tbody>${data.data.rows.map(r=>
+        `<tr>${data.data.columns.map(c=>`<td>${r[c]!==null?r[c]:'<i style="color:var(--muted)">null</i>'}</td>`).join('')}</tr>`
+      ).join('')}</tbody>`;
+    $('rowCount').textContent = `(${data.data.totalRows} 行)`;
+  } else {
+    $('dataTable').innerHTML = '<tr><td style="color:var(--muted)">无数据</td></tr>';
+    $('rowCount').textContent = '(0 行)';
+  }
+}
+
+function showError(error) {
+  $('errorBox').classList.add('show');
+  $('errorBox').innerHTML = `
+    <div><span class="error-layer">${error.layer||'ERROR'}</span><strong>${error.code||''}</strong></div>
+    <div style="margin-top:6px">${error.message||'未知错误'}</div>
+    ${error.suggestion?`<div style="margin-top:4px;font-size:12px">💡 ${error.suggestion}</div>`:''}`;
+  $('resultBox').classList.remove('show');
+}
+
+// ==================== Tab 切换 ====================
+function switchTab(name, el) {
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  $('tab-'+name).classList.add('active');
+}
+
+// ==================== 键盘快捷键 ====================
+document.addEventListener('keydown', e => {
+  if((e.metaKey||e.ctrlKey) && e.key==='Enter') { e.preventDefault(); executeQuery(); }
+});
+
+// 初始化
+loadMetadata();
+</script>
+</body>
+</html>

@@ -12,6 +12,10 @@ public class MockLlmClient implements LlmClient {
 
     @Override
     public QueryDsl generateDsl(String systemPrompt, String schemaContext, String userQuery) {
+        // 模拟: 用户说"所有"时故意不带 WHERE，用于测试 Security 校验层
+        if (userQuery != null && userQuery.contains("所有")) {
+            return buildSampleDslWithoutWhere();
+        }
         return buildSampleDsl();
     }
 
@@ -38,6 +42,22 @@ public class MockLlmClient implements LlmClient {
         body.setOrderBy(List.of(createOrderBy("备忘录数量", "DESC")));
         body.setLimit(10);
 
+        dsl.setQuery(body);
+        return dsl;
+    }
+
+    private QueryDsl buildSampleDslWithoutWhere() {
+        QueryDsl dsl = new QueryDsl();
+        QueryDsl.QueryBody body = new QueryDsl.QueryBody();
+        body.setSelect(List.of(
+                new SelectExpr("user_id", "用户"),
+                new SelectExpr("COUNT(*)", "备忘录数量")
+        ));
+        body.setFrom(List.of(new FromClause("memo", "m")));
+        // 故意不加 where，触发 SecurityValidator 拦截
+        body.setGroupBy(List.of(createGroupBy("m.user_id")));
+        body.setOrderBy(List.of(createOrderBy("备忘录数量", "DESC")));
+        body.setLimit(10);
         dsl.setQuery(body);
         return dsl;
     }

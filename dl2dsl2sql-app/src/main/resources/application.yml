@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: dl2dsl2sqlfortj
+
+  datasource:
+    url: jdbc:mysql://localhost:3306/dl2dsl2sqlfortj?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: dev
+    password: tj_512184578
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+      - org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration
+
+server:
+  port: 8080
+
+app:
+  llm:
+    provider: mock   # mock | openai | claude
+
+logging:
+  level:
+    com.example.dl2dsl2sqlfortj: DEBUG

@@ -83,6 +83,15 @@ class FileBasedMetadataProviderTest {
     }
 
     @Test
+    void getJoinPaths_reverseDirection_shouldSwapColumnsForOneToMany() {
+        List<JoinPath> paths = provider.getJoinPaths("branches", "transactions");
+        assertThat(paths).isNotEmpty();
+        JoinPath path = paths.get(0);
+        assertThat(path.getFromColumn()).isEqualTo("id");
+        assertThat(path.getToColumn()).isEqualTo("branch_id");
+    }
+
+    @Test
     void getAllTableSummaries_shouldReturnAllTables() {
         List<TableSummary> summaries = provider.getAllTableSummaries();
         assertThat(summaries).hasSizeGreaterThanOrEqualTo(3);

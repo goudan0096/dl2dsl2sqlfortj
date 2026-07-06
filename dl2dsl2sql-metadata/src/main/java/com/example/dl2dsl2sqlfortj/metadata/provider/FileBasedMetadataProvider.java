@@ -176,10 +176,12 @@ public class FileBasedMetadataProvider implements MetadataProvider {
         if (fromDef.getRelationships() != null) {
             for (TableDef.RelationshipDef rel : fromDef.getRelationships()) {
                 if (rel.getTargetTable().equals(toTable)) {
-                    paths.add(new JoinPath(
-                            fromTable, toTable,
-                            rel.getJoinColumn(), "id",
-                            rel.getType()));
+                    if ("MANY_TO_ONE".equals(rel.getType())) {
+                        paths.add(new JoinPath(fromTable, toTable, rel.getJoinColumn(), "id", rel.getType()));
+                    } else {
+                        // ONE_TO_MANY or ONE_TO_ONE: joinColumn is on target table
+                        paths.add(new JoinPath(fromTable, toTable, "id", rel.getJoinColumn(), rel.getType()));
+                    }
                 }
             }
         }

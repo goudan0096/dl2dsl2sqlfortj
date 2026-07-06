@@ -120,9 +120,14 @@ check "3.4 Oracle方言-FETCH" \
 echo ""
 echo "--- 防幻觉校验管道 ---"
 
-check "4.1 Security层-无WHERE拦截" \
+check "4.1a 无WHERE聚合查询(应通过)" \
   POST "/api/query" \
-  '{"query":"所有数据","domain":"core"}' \
+  '{"query":"按用户统计所有备忘录","domain":"core"}' \
+  '"success":true'
+
+check "4.1b Security层-全表扫描拦截" \
+  POST "/api/query" \
+  '{"query":"查询全部备忘录","domain":"core"}' \
   '"layer":"SECURITY"'
 
 check "4.2 不存在域" \

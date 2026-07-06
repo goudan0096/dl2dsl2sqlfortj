@@ -1,7 +1,6 @@
 domains:
   - name: core
-    description: "核心交易域，包含交易明细和账户信息"
+    description: "核心备忘录域"
     tables:
-      - transactions
-      - accounts
-      - branches
+      - memo
+      - todo

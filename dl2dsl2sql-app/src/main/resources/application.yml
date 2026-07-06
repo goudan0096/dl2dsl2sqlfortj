@@ -3,7 +3,7 @@ spring:
     name: dl2dsl2sqlfortj
 
   datasource:
-    url: jdbc:mysql://localhost:3306/dl2dsl2sqlfortj?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://localhost:3306/devSchema?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: dev
     password: tj_512184578
     driver-class-name: com.mysql.cj.jdbc.Driver

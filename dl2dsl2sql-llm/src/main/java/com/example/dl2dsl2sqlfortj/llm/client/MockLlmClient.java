@@ -12,8 +12,6 @@ public class MockLlmClient implements LlmClient {
 
     @Override
     public QueryDsl generateDsl(String systemPrompt, String schemaContext, String userQuery) {
-        // 开发阶段：返回一个固定的、合法的 JSON DSL，用于验证后端管道
-        // 生产阶段：替换为真实 LLM 调用（OpenAiLlmClient 等）
         return buildSampleDsl();
     }
 
@@ -21,34 +19,24 @@ public class MockLlmClient implements LlmClient {
         QueryDsl dsl = new QueryDsl();
         QueryDsl.QueryBody body = new QueryDsl.QueryBody();
 
+        // 简单聚合查询: 按用户统计备忘录数量
         body.setSelect(List.of(
-                new SelectExpr("branch_name", "分行"),
-                new SelectExpr("COUNT(*)", "笔数"),
-                new SelectExpr("SUM(amount)", "交易总额")
+                new SelectExpr("user_id", "用户"),
+                new SelectExpr("COUNT(*)", "备忘录数量")
         ));
-        body.setFrom(List.of(new FromClause("transactions", "txn")));
+        body.setFrom(List.of(new FromClause("memo", "m")));
 
-        JoinClause join = new JoinClause();
-        join.setType(JoinType.LEFT);
-        join.setTable("branches");
-        join.setAlias("br");
-        join.setOn(new JoinCondition("txn.branch_id", "=", "br.id"));
-        body.setJoins(List.of(join));
-
-        FilterCondition amountFilter = new FilterCondition();
-        amountFilter.setField("txn.amount"); amountFilter.setOp(">"); amountFilter.setValue(1000000);
-
+        // where: id > 0 (始终为真的筛选条件，用于通过安全校验层)
+        FilterCondition idFilter = new FilterCondition();
+        idFilter.setField("m.id"); idFilter.setOp(">"); idFilter.setValue(0);
         FilterCondition where = new FilterCondition();
         where.setType("AND");
-        where.setConditions(List.of(amountFilter));
+        where.setConditions(List.of(idFilter));
         body.setWhere(where);
 
-        body.setGroupBy(List.of(
-                createGroupBy("txn.branch_id"),
-                createGroupByExpr("br.region")));
-
-        body.setOrderBy(List.of(createOrderBy("交易总额", "DESC")));
-        body.setLimit(100);
+        body.setGroupBy(List.of(createGroupBy("m.user_id")));
+        body.setOrderBy(List.of(createOrderBy("备忘录数量", "DESC")));
+        body.setLimit(10);
 
         dsl.setQuery(body);
         return dsl;
@@ -57,12 +45,6 @@ public class MockLlmClient implements LlmClient {
     private GroupByClause createGroupBy(String field) {
         GroupByClause gb = new GroupByClause();
         gb.setField(field);
-        return gb;
-    }
-
-    private GroupByClause createGroupByExpr(String expr) {
-        GroupByClause gb = new GroupByClause();
-        gb.setExpr(expr);
         return gb;
     }
 

@@ -20,6 +20,8 @@ public class CalciteSchemaBuilder {
     private final MetadataProvider metadataProvider;
     private final RelDataTypeFactory typeFactory;
     private SchemaPlus rootSchema;
+    /** 语义表名 → 语义列名 → 物理列名 */
+    private final Map<String, Map<String, String>> semanticToPhysicalColumns = new LinkedHashMap<>();
 
     public CalciteSchemaBuilder(MetadataProvider metadataProvider) {
         this.metadataProvider = metadataProvider;
@@ -31,18 +33,24 @@ public class CalciteSchemaBuilder {
         this.rootSchema = Frameworks.createRootSchema(true);
         for (TableSummary summary : metadataProvider.getAllTableSummaries()) {
             TableDef td = metadataProvider.getTableDef(summary.getSemanticName());
+            // 使用语义列名构建 rowType（Calcite 列名与 DSL 字段名一致）
             RelDataType rowType = buildRowType(td);
+            // 但在 schema 中用物理表名注册（生成的 SQL 会使用物理表名）
             SemanticTable table = new SemanticTable(td.getPhysicalTable(), rowType);
-            rootSchema.add(td.getSemanticName(), table);
+            rootSchema.add(td.getPhysicalTable(), table);
         }
     }
 
     private RelDataType buildRowType(TableDef td) {
         RelDataTypeFactory.Builder builder = new RelDataTypeFactory.Builder(typeFactory);
+        Map<String, String> colMap = new LinkedHashMap<>();
         for (ColumnDef col : td.getColumns()) {
             SqlTypeName calciteType = mapType(col.getType());
+            // Calcite 列使用语义名（DSL 引用时的名字）
             builder.add(col.getSemanticName(), typeFactory.createSqlType(calciteType));
+            colMap.put(col.getSemanticName(), col.getPhysicalName());
         }
+        semanticToPhysicalColumns.put(td.getSemanticName(), colMap);
         return builder.build();
     }
 
@@ -63,12 +71,16 @@ public class CalciteSchemaBuilder {
 
     public SchemaPlus getRootSchema() { return rootSchema; }
 
-    public RelDataType getTableRowType(String semanticTableName) {
-        TableDef td = metadataProvider.getTableDef(semanticTableName);
-        return buildRowType(td);
+    /** 获取物理列名映射 */
+    public Map<String, String> getColumnMapping(String semanticTableName) {
+        return semanticToPhysicalColumns.getOrDefault(semanticTableName, Collections.emptyMap());
     }
 
-    /** 内部类：将语义表暴露为 Calcite Table */
+    /** 语义表名 → 物理表名 */
+    public String getPhysicalTableName(String semanticTableName) {
+        return metadataProvider.getTableDef(semanticTableName).getPhysicalTable();
+    }
+
     static class SemanticTable extends AbstractTable {
         private final String physicalName;
         private final RelDataType rowType;

@@ -1,7 +1,6 @@
 package com.example.dl2dsl2sqlfortj.calcite.converter;
 
 import com.example.dl2dsl2sqlfortj.dsl.schema.*;
-import com.example.dl2dsl2sqlfortj.metadata.model.*;
 import com.example.dl2dsl2sqlfortj.metadata.provider.MetadataProvider;
 import org.apache.calcite.plan.hep.HepPlanner;
 import org.apache.calcite.plan.hep.HepProgramBuilder;
@@ -32,18 +31,19 @@ public class Dsl2RelConverter {
         RelBuilder builder = RelBuilder.create(config);
         QueryDsl.QueryBody q = dsl.getQuery();
 
-        // 1. Scan from 表
+        // 1. Scan from 表 (语义名→物理名)
         for (FromClause fc : q.getFrom()) {
-            builder.scan(fc.getTable());
+            String physicalName = metadataProvider.getTableDef(fc.getTable()).getPhysicalTable();
+            builder.scan(physicalName);
             if (fc.getAlias() != null) builder.as(fc.getAlias());
         }
 
         // 2. Join
         if (q.getJoins() != null) {
             for (JoinClause jc : q.getJoins()) {
-                builder.scan(jc.getTable());
+                String physicalName = metadataProvider.getTableDef(jc.getTable()).getPhysicalTable();
+                builder.scan(physicalName);
                 if (jc.getAlias() != null) builder.as(jc.getAlias());
-                // 构建 Join 条件
                 RexNode joinCondition = buildJoinCondition(builder, jc.getOn());
                 builder.join(mapJoinType(jc.getType()), joinCondition);
             }
@@ -54,18 +54,17 @@ public class Dsl2RelConverter {
             builder.filter(buildRexNode(builder, q.getWhere()));
         }
 
-        // 4. Aggregate (groupBy + aggregate in select)
+        // 4. Aggregate or Project
         if (q.getGroupBy() != null && !q.getGroupBy().isEmpty()
                 || hasAggregation(q.getSelect())) {
             builder.aggregate(
                     buildGroupKey(builder, q.getGroupBy()),
-                    buildAggCalls(builder, q.getSelect(), q.getGroupBy()));
+                    buildAggCalls(builder, q.getSelect()));
         } else {
-            // 普通 project
             builder.project(buildProjection(builder, q.getSelect()));
         }
 
-        // 5. Having (post-aggregate filter)
+        // 5. Having
         if (q.getHaving() != null) {
             builder.filter(buildRexNode(builder, q.getHaving()));
         }
@@ -82,7 +81,7 @@ public class Dsl2RelConverter {
 
         RelNode relNode = builder.build();
 
-        // 应用优化规则
+        // 优化
         HepProgramBuilder hepBuilder = new HepProgramBuilder();
         hepBuilder.addRuleInstance(CoreRules.FILTER_REDUCE_EXPRESSIONS);
         hepBuilder.addRuleInstance(CoreRules.PROJECT_MERGE);
@@ -112,15 +111,12 @@ public class Dsl2RelConverter {
         return builder.groupKey(nodes);
     }
 
-    private List<RelBuilder.AggCall> buildAggCalls(RelBuilder builder,
-            List<SelectExpr> selects, List<GroupByClause> groupBy) {
+    private List<RelBuilder.AggCall> buildAggCalls(RelBuilder builder, List<SelectExpr> selects) {
         List<RelBuilder.AggCall> calls = new ArrayList<>();
         for (SelectExpr sel : selects) {
             String expr = sel.getExpr();
             if (expr != null && hasAggregation(List.of(sel))) {
                 calls.add(parseAggCall(builder, expr, sel.getAlias()));
-            } else {
-                // 非聚合字段在 groupBy 中处理
             }
         }
         return calls;
@@ -129,11 +125,8 @@ public class Dsl2RelConverter {
     private RelBuilder.AggCall parseAggCall(RelBuilder builder, String expr, String alias) {
         String upper = expr.toUpperCase().trim();
         String field = extractField(expr);
-        // Simple aggregation parsing: COUNT(*), SUM(amount), AVG(amount), etc.
         if (upper.startsWith("COUNT(")) {
-            if ("*".equals(field)) {
-                return builder.countStar(alias);
-            }
+            if ("*".equals(field)) return builder.countStar(alias);
             return builder.count(false, alias, builder.field(field));
         } else if (upper.startsWith("SUM(")) {
             return builder.sum(false, alias, builder.field(field));
@@ -167,10 +160,8 @@ public class Dsl2RelConverter {
         String[] leftParts = on.getLeft().split("\\.");
         String[] rightParts = on.getRight().split("\\.");
         return builder.call(SqlStdOperatorTable.EQUALS,
-                builder.field(2 + 1, 0, leftParts[leftParts.length - 1]), // simplified mapping
-                builder.field(2 + 1, 1, rightParts[rightParts.length - 1]));
-        // Note: 实际实现需要追索字段在 join 输入中的确切位置
-        // 这里使用简化版本，完整实现需维护 alias→field offset 映射
+                builder.field(2, 0, leftParts[leftParts.length - 1]),
+                builder.field(2, 1, rightParts[rightParts.length - 1]));
     }
 
     private RexNode buildRexNode(RelBuilder builder, FilterCondition cond) {

@@ -1,0 +1,44 @@
+domain: core
+semanticName: memo
+physicalTable: memo
+description: "备忘录表"
+businessAliases: ["备忘录", "笔记", "记录"]
+
+columns:
+  - semanticName: id
+    physicalName: id
+    type: BIGINT
+    primaryKey: true
+    description: "备忘录ID"
+
+  - semanticName: title
+    physicalName: title
+    type: VARCHAR(200)
+    description: "标题"
+    businessAliases: ["标题", "主题"]
+
+  - semanticName: user_id
+    physicalName: user_id
+    type: BIGINT
+    description: "用户ID"
+
+  - semanticName: directory_id
+    physicalName: directory_id
+    type: BIGINT
+    description: "目录ID"
+
+  - semanticName: created_at
+    physicalName: created_at
+    type: DATETIME
+    description: "创建时间"
+    businessAliases: ["创建时间", "日期"]
+
+  - semanticName: is_reminded
+    physicalName: is_reminded
+    type: BOOLEAN
+    description: "是否已提醒"
+
+relationships: []
+
+security:
+  forbidWrite: true

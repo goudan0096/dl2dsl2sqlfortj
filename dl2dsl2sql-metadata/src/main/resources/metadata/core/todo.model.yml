@@ -1,0 +1,45 @@
+domain: core
+semanticName: todo
+physicalTable: todo
+description: "待办事项表"
+businessAliases: ["待办", "任务", "待办事项"]
+
+columns:
+  - semanticName: id
+    physicalName: id
+    type: BIGINT
+    primaryKey: true
+    description: "待办ID"
+
+  - semanticName: title
+    physicalName: title
+    type: VARCHAR(200)
+    description: "标题"
+    businessAliases: ["标题", "任务名"]
+
+  - semanticName: status
+    physicalName: status
+    type: VARCHAR(20)
+    description: "状态"
+    businessAliases: ["状态"]
+
+  - semanticName: due_time
+    physicalName: due_time
+    type: DATETIME
+    description: "截止时间"
+    businessAliases: ["截止日期", "到期时间"]
+
+  - semanticName: memo_id
+    physicalName: memo_id
+    type: BIGINT
+    description: "关联备忘录ID"
+
+  - semanticName: created_at
+    physicalName: created_at
+    type: DATETIME
+    description: "创建时间"
+
+relationships: []
+
+security:
+  forbidWrite: true

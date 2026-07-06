@@ -29,6 +29,12 @@ columns:
     description: "截止时间"
     businessAliases: ["截止日期", "到期时间"]
 
+  - semanticName: assignee_id
+    physicalName: assignee_id
+    type: BIGINT
+    description: "负责人ID"
+    businessAliases: ["用户", "负责人", "处理人"]
+
   - semanticName: memo_id
     physicalName: memo_id
     type: BIGINT

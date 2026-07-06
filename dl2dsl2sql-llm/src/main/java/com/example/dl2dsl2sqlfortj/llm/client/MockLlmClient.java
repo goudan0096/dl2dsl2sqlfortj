@@ -3,7 +3,7 @@ package com.example.dl2dsl2sqlfortj.llm.client;
 import com.example.dl2dsl2sqlfortj.dsl.schema.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
-import java.util.List;
+import java.util.*;
 
 @Component
 public class MockLlmClient implements LlmClient {
@@ -12,80 +12,99 @@ public class MockLlmClient implements LlmClient {
 
     @Override
     public QueryDsl generateDsl(String systemPrompt, String schemaContext, String userQuery) {
-        // "所有" → 无 WHERE 但有 GROUP BY 的聚合查询（合法聚合场景）
-        if (userQuery != null && userQuery.contains("所有")) {
-            return buildAggregationWithoutWhere();
+        return build(userQuery != null ? userQuery : "");
+    }
+
+    private QueryDsl build(String q) {
+        QueryDsl dsl = new QueryDsl();
+        QueryDsl.QueryBody b = new QueryDsl.QueryBody();
+
+        // ---- 选表 ----
+        boolean isTodo = match(q, "todo", "待办", "任务");
+        String table = isTodo ? "todo" : "memo";
+        String alias = isTodo ? "t" : "m";
+        String userCol = isTodo ? "assignee_id" : "user_id";
+
+        // ---- 意图识别 ----
+        boolean wantStats = match(q, "统计", "数量", "计数", "多少", "几个", "按", "每个", "各");
+        boolean wantAll = match(q, "所有", "全部", "全量");
+        boolean wantList = match(q, "有哪些", "列出", "查看", "查询", "列表", "找") || (!wantStats && !wantAll);
+        boolean wantFullScan = wantAll && !wantStats; // 无聚合的"全部"=全表扫描(拦截)
+
+        // ---- SELECT ----
+        List<SelectExpr> select = new ArrayList<>();
+        if (wantStats) {
+            if (match(q, "用户", "谁")) select.add(new SelectExpr(alias + "." + userCol, "用户"));
+            if (match(q, "状态"))     select.add(new SelectExpr(alias + ".status", "状态"));
+            if (match(q, "标题"))     select.add(new SelectExpr(alias + ".title", "标题"));
+            select.add(new SelectExpr("COUNT(*)", "数量"));
+        } else {
+            if (match(q, "标题"))     select.add(new SelectExpr(alias + ".title", "标题"));
+            if (match(q, "状态"))     select.add(new SelectExpr(alias + ".status", "状态"));
+            if (match(q, "用户", "谁")) select.add(new SelectExpr(alias + "." + userCol, "用户"));
+            if (select.isEmpty())     select.add(new SelectExpr(alias + ".title", "标题"));
         }
-        // "全部" → 无 WHERE 无 GROUP BY 的全表扫描（触发安全拦截）
-        if (userQuery != null && userQuery.contains("全部")) {
-            return buildFullScanNoFilter();
+        b.setSelect(select);
+        b.setFrom(List.of(new FromClause(table, alias)));
+
+        // ---- WHERE ----
+        if (!wantFullScan) {
+            List<FilterCondition> conds = new ArrayList<>();
+            if (!wantAll) {
+                if (match(q, "用户1", "用户 1", "第一个")) conds.add(leaf(alias + "." + userCol, "=", 1));
+                else if (match(q, "用户2", "用户 2"))       conds.add(leaf(alias + "." + userCol, "=", 2));
+                else if (match(q, "用户4", "用户 4"))       conds.add(leaf(alias + "." + userCol, "=", 4));
+                if (match(q, "未完成", "没做"))              conds.add(leaf(alias + ".status", "!=", "COMPLETED"));
+                else if (match(q, "已完成", "完成"))        conds.add(leaf(alias + ".status", "=", "COMPLETED"));
+            }
+            if (conds.isEmpty() && !wantAll) conds.add(leaf(alias + ".id", ">", 0));
+            if (!conds.isEmpty()) b.setWhere(conds.size() == 1 ? conds.get(0) : compound("AND", conds));
         }
-        return buildAggregationWithWhere();
-    }
 
-    /** 正常聚合查询：WHERE + GROUP BY + LIMIT */
-    private QueryDsl buildAggregationWithWhere() {
-        QueryDsl dsl = new QueryDsl();
-        QueryDsl.QueryBody body = new QueryDsl.QueryBody();
-        body.setSelect(List.of(
-                new SelectExpr("user_id", "用户"),
-                new SelectExpr("COUNT(*)", "备忘录数量")
-        ));
-        body.setFrom(List.of(new FromClause("memo", "m")));
-        FilterCondition idFilter = new FilterCondition();
-        idFilter.setField("m.id"); idFilter.setOp(">"); idFilter.setValue(0);
-        FilterCondition where = new FilterCondition();
-        where.setType("AND");
-        where.setConditions(List.of(idFilter));
-        body.setWhere(where);
-        body.setGroupBy(List.of(createGroupBy("m.user_id")));
-        body.setOrderBy(List.of(createOrderBy("备忘录数量", "DESC")));
-        body.setLimit(10);
-        dsl.setQuery(body);
+        // ---- GROUP BY ----
+        if (wantStats) {
+            List<GroupByClause> gb = new ArrayList<>();
+            if (match(q, "用户", "谁")) gb.add(gbCol(alias + "." + userCol));
+            if (match(q, "状态"))      gb.add(gbCol(alias + ".status"));
+            if (match(q, "标题"))      gb.add(gbCol(alias + ".title"));
+            if (!gb.isEmpty()) b.setGroupBy(gb);
+        }
+
+        // ---- ORDER BY ----
+        if (match(q, "倒序", "降序", "从高到低", "从多到少", "最多", "最少"))
+            b.setOrderBy(List.of(orderBy("数量", "DESC")));
+        else if (match(q, "排序", "正序", "升序"))
+            b.setOrderBy(List.of(orderBy("数量", "ASC")));
+
+        // ---- LIMIT ----
+        if (wantFullScan) { /* 不加 LIMIT, 触发安全拦截 */ }
+        else if (match(q, "前10", "前十", "top10", "top 10")) b.setLimit(10);
+        else if (match(q, "前5", "前五", "top5"))              b.setLimit(5);
+        else if (match(q, "前20", "top20"))                    b.setLimit(20);
+        else b.setLimit(10);
+
+        dsl.setQuery(b);
         return dsl;
     }
 
-    /** "按用户统计所有备忘录" — 无 WHERE, 但有 GROUP BY + LIMIT, 合法聚合 */
-    private QueryDsl buildAggregationWithoutWhere() {
-        QueryDsl dsl = new QueryDsl();
-        QueryDsl.QueryBody body = new QueryDsl.QueryBody();
-        body.setSelect(List.of(
-                new SelectExpr("user_id", "用户"),
-                new SelectExpr("COUNT(*)", "备忘录数量")
-        ));
-        body.setFrom(List.of(new FromClause("memo", "m")));
-        // 无 WHERE, 但 GROUP BY 聚合查询天然有界，安全
-        body.setGroupBy(List.of(createGroupBy("m.user_id")));
-        body.setOrderBy(List.of(createOrderBy("备忘录数量", "DESC")));
-        body.setLimit(10);
-        dsl.setQuery(body);
-        return dsl;
+    private boolean match(String q, String... kws) {
+        for (String kw : kws) if (q.contains(kw)) return true;
+        return false;
     }
 
-    /** "查询全部备忘录" — 无 WHERE, 无 GROUP BY, 无 LIMIT → 触发安全拦截 */
-    private QueryDsl buildFullScanNoFilter() {
-        QueryDsl dsl = new QueryDsl();
-        QueryDsl.QueryBody body = new QueryDsl.QueryBody();
-        body.setSelect(List.of(
-                new SelectExpr("title", "标题"),
-                new SelectExpr("user_id", "用户")
-        ));
-        body.setFrom(List.of(new FromClause("memo", "m")));
-        // 无 WHERE, 无 GROUP BY, 无 LIMIT → 全表扫描，触发安全拦截
-        dsl.setQuery(body);
-        return dsl;
+    private FilterCondition leaf(String f, String op, Object v) {
+        FilterCondition c = new FilterCondition(); c.setField(f); c.setOp(op); c.setValue(v); return c;
     }
 
-    private GroupByClause createGroupBy(String field) {
-        GroupByClause gb = new GroupByClause();
-        gb.setField(field);
-        return gb;
+    private FilterCondition compound(String type, List<FilterCondition> conds) {
+        FilterCondition c = new FilterCondition(); c.setType(type); c.setConditions(conds); return c;
     }
 
-    private OrderByClause createOrderBy(String field, String dir) {
-        OrderByClause ob = new OrderByClause();
-        ob.setField(field);
-        ob.setDir(dir);
-        return ob;
+    private GroupByClause gbCol(String f) {
+        GroupByClause g = new GroupByClause(); g.setField(f); return g;
+    }
+
+    private OrderByClause orderBy(String f, String d) {
+        OrderByClause o = new OrderByClause(); o.setField(f); o.setDir(d); return o;
     }
 }

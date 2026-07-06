@@ -1,0 +1,40 @@
+domain: core
+semanticName: accounts
+physicalTable: T_ACCOUNT
+description: "账户表"
+businessAliases: ["账号", "账户"]
+
+columns:
+  - semanticName: id
+    physicalName: ACCOUNT_ID
+    type: BIGINT
+    primaryKey: true
+    description: "账户ID"
+
+  - semanticName: account_no
+    physicalName: ACCOUNT_NO
+    type: VARCHAR(30)
+    nullable: false
+    description: "账号"
+
+  - semanticName: account_name
+    physicalName: ACCOUNT_NAME
+    type: VARCHAR(100)
+    description: "账户名称"
+
+  - semanticName: balance
+    physicalName: BALANCE
+    type: DECIMAL(20,2)
+    nullable: false
+    description: "余额"
+    businessAliases: ["账户余额"]
+
+relationships:
+  - name: has_transactions
+    type: ONE_TO_MANY
+    targetTable: transactions
+    joinColumn: account_id
+
+security:
+  sensitiveColumns: ["balance"]
+  forbidWrite: true

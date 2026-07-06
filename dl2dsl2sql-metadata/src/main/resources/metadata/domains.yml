@@ -1,0 +1,7 @@
+domains:
+  - name: core
+    description: "核心交易域，包含交易明细和账户信息"
+    tables:
+      - transactions
+      - accounts
+      - branches

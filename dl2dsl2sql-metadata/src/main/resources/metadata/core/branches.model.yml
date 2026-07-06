@@ -1,0 +1,33 @@
+domain: core
+semanticName: branches
+physicalTable: T_BRANCH
+description: "分行信息表"
+businessAliases: ["分行", "网点"]
+
+columns:
+  - semanticName: id
+    physicalName: BRANCH_ID
+    type: BIGINT
+    primaryKey: true
+    description: "分行ID"
+
+  - semanticName: branch_name
+    physicalName: BRANCH_NAME
+    type: VARCHAR(100)
+    description: "分行名称"
+    businessAliases: ["分行名"]
+
+  - semanticName: region
+    physicalName: REGION
+    type: VARCHAR(50)
+    description: "所属区域"
+    businessAliases: ["区域", "地区"]
+
+relationships:
+  - name: has_transactions
+    type: ONE_TO_MANY
+    targetTable: transactions
+    joinColumn: branch_id
+
+security:
+  forbidWrite: true

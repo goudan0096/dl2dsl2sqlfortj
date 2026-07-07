@@ -48,15 +48,16 @@ public class AnthropicLlmClient implements LlmClient {
         this.mapper = new ObjectMapper();
 
         var builder = AnthropicOkHttpClient.builder().baseUrl(baseUrl);
-        // 优先用 AUTH_TOKEN（DeepSeek Bearer token），其次 API_KEY
-        if (authToken != null && !authToken.isEmpty()) {
-            builder = builder.authToken(authToken);
-        } else if (apiKey != null && !apiKey.isEmpty()) {
-            builder = builder.apiKey(apiKey);
+        // DeepSeek 兼容端点用 x-api-key 方式（sk- 开头的是 API Key）
+        // ANTHROPIC_AUTH_TOKEN 中存的实际是 API Key，用 apiKey() 发送
+        String key = (authToken != null && !authToken.isEmpty()) ? authToken : apiKey;
+        if (key != null && !key.isEmpty()) {
+            builder = builder.apiKey(key);
         }
         this.client = builder.build();
 
-        log.info("LLM Client: model={}, baseUrl={}", model, baseUrl);
+        log.info("LLM Client: model={}, baseUrl={}, auth={}key", model, baseUrl,
+            (key != null && !key.isEmpty()) ? "" : "NO ");
     }
 
     @Override

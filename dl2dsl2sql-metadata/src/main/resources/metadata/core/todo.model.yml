@@ -39,13 +39,20 @@ columns:
     physicalName: memo_id
     type: BIGINT
     description: "关联备忘录ID"
+    foreignKey:
+      table: memo
+      column: id
 
   - semanticName: created_at
     physicalName: created_at
     type: DATETIME
     description: "创建时间"
 
-relationships: []
+relationships:
+  - name: belongs_to_memo
+    type: MANY_TO_ONE
+    targetTable: memo
+    joinColumn: memo_id
 
 security:
   forbidWrite: true

@@ -38,7 +38,11 @@ columns:
     type: BOOLEAN
     description: "是否已提醒"
 
-relationships: []
+relationships:
+  - name: has_todos
+    type: ONE_TO_MANY
+    targetTable: todo
+    joinColumn: memo_id
 
 security:
   forbidWrite: true

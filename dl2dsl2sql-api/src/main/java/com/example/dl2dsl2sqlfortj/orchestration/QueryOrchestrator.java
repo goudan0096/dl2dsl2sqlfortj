@@ -46,6 +46,9 @@ public class QueryOrchestrator {
         6. 输出严格按JSON格式，不做任何解释
         7. 所有查询必须加 where 条件（可以是 id > 0 这样的基础过滤）
         8. 所有查询必须加 limit（默认 100）
+        9. 联表用 joins，类型 INNER|LEFT|RIGHT:
+           {"joins": [{"type": "LEFT", "table": "todo", "alias": "t",
+           "on": {"left": "m.id", "op": "=", "right": "t.memo_id"}}]}
         """;
 
     private static final String SEP = "=".repeat(60);

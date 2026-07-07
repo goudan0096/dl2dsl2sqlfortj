@@ -23,7 +23,7 @@ server:
 
 app:
   llm:
-    provider: claude   # mock | claude
+    provider: mock   # mock | claude
 
 logging:
   level:

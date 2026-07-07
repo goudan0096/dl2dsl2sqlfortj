@@ -17,5 +17,10 @@
             <groupId>com.example</groupId>
             <artifactId>dl2dsl2sql-core</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.anthropic</groupId>
+            <artifactId>anthropic-java</artifactId>
+            <version>2.34.0</version>
+        </dependency>
     </dependencies>
 </project>

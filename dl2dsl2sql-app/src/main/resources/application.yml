@@ -23,7 +23,7 @@ server:
 
 app:
   llm:
-    provider: mock   # mock | openai | claude
+    provider: claude   # mock | claude
 
 logging:
   level:

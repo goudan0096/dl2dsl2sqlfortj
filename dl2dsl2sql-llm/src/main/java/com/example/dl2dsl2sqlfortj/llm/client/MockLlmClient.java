@@ -2,10 +2,12 @@ package com.example.dl2dsl2sqlfortj.llm.client;
 
 import com.example.dl2dsl2sqlfortj.dsl.schema.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import java.util.*;
 
 @Component
+@ConditionalOnProperty(name = "app.llm.provider", havingValue = "mock", matchIfMissing = true)
 public class MockLlmClient implements LlmClient {
 
     private final ObjectMapper mapper = new ObjectMapper();

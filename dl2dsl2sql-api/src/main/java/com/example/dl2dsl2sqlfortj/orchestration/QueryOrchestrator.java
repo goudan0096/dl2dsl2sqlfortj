@@ -38,12 +38,14 @@ public class QueryOrchestrator {
     private static final String SYSTEM_PROMPT = """
         你是金融数据查询DSL生成器。根据用户自然语言输出JSON DSL。
         规则：
-        1. 表名/字段名只能用Schema上下文中提供的语义名
+        1. 表名/字段名只能用Schema上下文中列出的英文语义名（不是中文别名），禁止使用中文名
         2. 禁止编造任何不存在的表名、字段名、枚举值
-        3. 字段引用格式：表别名.字段语义名
+        3. 字段引用格式：表别名.字段语义名（英文），如 m.user_id、t.status
         4. 聚合函数：COUNT(*), SUM(字段), AVG(字段), MAX(字段), MIN(字段)
         5. 操作符：>, <, =, >=, <=, !=, IN, BETWEEN, LIKE
         6. 输出严格按JSON格式，不做任何解释
+        7. 所有查询必须加 where 条件（可以是 id > 0 这样的基础过滤）
+        8. 所有查询必须加 limit（默认 100）
         """;
 
     private static final String SEP = "=".repeat(60);

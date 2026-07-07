@@ -7,6 +7,7 @@ import com.example.dl2dsl2sqlfortj.dsl.schema.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -18,6 +19,7 @@ public class AnthropicLlmClient implements LlmClient {
 
     private final AnthropicClient client;
     private final ObjectMapper mapper;
+    private final String model;
 
     private static final String DSL_SCHEMA_DESC = """
         {
@@ -36,10 +38,25 @@ public class AnthropicLlmClient implements LlmClient {
         }
         """;
 
-    public AnthropicLlmClient() {
-        this.client = AnthropicOkHttpClient.fromEnv();
+    public AnthropicLlmClient(
+            @Value("${app.llm.model:deepseek-v4-pro}") String model,
+            @Value("${app.llm.base-url:https://api.deepseek.com/anthropic}") String baseUrl,
+            @Value("${ANTHROPIC_AUTH_TOKEN:}") String authToken,
+            @Value("${ANTHROPIC_API_KEY:}") String apiKey) {
+
+        this.model = model;
         this.mapper = new ObjectMapper();
-        log.info("AnthropicLlmClient initialized, using Claude API");
+
+        var builder = AnthropicOkHttpClient.builder().baseUrl(baseUrl);
+        // 优先用 AUTH_TOKEN（DeepSeek Bearer token），其次 API_KEY
+        if (authToken != null && !authToken.isEmpty()) {
+            builder = builder.authToken(authToken);
+        } else if (apiKey != null && !apiKey.isEmpty()) {
+            builder = builder.apiKey(apiKey);
+        }
+        this.client = builder.build();
+
+        log.info("LLM Client: model={}, baseUrl={}", model, baseUrl);
     }
 
     @Override
@@ -51,10 +68,10 @@ public class AnthropicLlmClient implements LlmClient {
             "## 用户查询\n" + userQuery + "\n\n" +
             "请输出 JSON DSL（仅输出 JSON，不要包含其他文字）：";
 
-        log.debug("Calling Claude API, prompt length: {}", fullPrompt.length());
+        log.debug("Calling LLM API, model={}, prompt length={}", model, fullPrompt.length());
 
         MessageCreateParams params = MessageCreateParams.builder()
-            .model("claude-opus-4-8")
+            .model(model)
             .maxTokens(4096L)
             .addUserMessage(fullPrompt)
             .build();
@@ -67,25 +84,23 @@ public class AnthropicLlmClient implements LlmClient {
                 .reduce("", String::concat)
                 .trim();
 
-            log.debug("Claude response length: {}", text.length());
+            log.debug("LLM response length: {}", text.length());
 
-            // 提取 JSON（去除可能的 markdown 代码块包裹）
             String json = extractJson(text);
             QueryDsl dsl = mapper.readValue(json, QueryDsl.class);
 
-            log.info("Claude generated DSL: {} select fields, from table '{}'",
+            log.info("LLM generated DSL: {} select fields, from table '{}'",
                 dsl.getQuery().getSelect().size(),
                 dsl.getQuery().getFrom().get(0).getTable());
 
             return dsl;
 
         } catch (Exception e) {
-            log.error("Claude API call failed", e);
+            log.error("LLM API call failed", e);
             throw new RuntimeException("LLM 生成 DSL 失败: " + e.getMessage(), e);
         }
     }
 
-    /** 从 LLM 响应中提取 JSON（处理 ```json ... ``` 包裹） */
     private String extractJson(String text) {
         int jsonStart = text.indexOf('{');
         int jsonEnd = text.lastIndexOf('}');

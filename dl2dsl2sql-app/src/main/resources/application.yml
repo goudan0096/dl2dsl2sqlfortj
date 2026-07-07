@@ -23,7 +23,9 @@ server:
 
 app:
   llm:
-    provider: mock   # mock | claude
+    provider: claude          # mock | claude
+    model: deepseek-v4-pro    # LLM 模型名
+    base-url: https://api.deepseek.com/anthropic  # API 端点
 
 logging:
   level:
